@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neujahrs-Supernova 2027</title>
+<meta name="claude:search" content="Eine 20 Sekunden lange Neujahrsanimation auf schwarzem Grund. Sie fährt in die Iris eines Schwarzweiß-Porträts, zeigt einen Schwarm aus Streaming- und CDN-Themen, der sich zu einem Stern verdichtet, als Supernova explodiert und mit Happy New Year 2027 endet. Spielt automatisch ab und lässt sich wiederholen. Auch: Neujahrsgruß, Intro-Animation, Canvas-Film.">
+<script>document.documentElement.className = 'js';</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Layout: one full-bleed canvas stage; the closing greeting is centred DOM text above it. Single dark world by choice. */
+  --void: #000000;
+  --thought: #c9d4e2;   /* the swarm's small lines, cool like a screen */
+  --theme: #f0d9a8;     /* the eight topic headings, pale gold */
+  --halo: #9cc4ff;      /* blue-white heat of the collapsing star */
+  --ember: #ffc27a;     /* warm ejecta after the explosion */
+  --title: #f6f1e7;
+  --display: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --swarm: "Barlow Semi Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;  /* the thoughts: heavy and narrow */
+  color-scheme: dark;
+}
+html, body { height: 100%; margin: 0; background: var(--void); color: var(--title); overflow: hidden; }
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+<canvas id="stage" role="img" aria-label="Animation: Kamerafahrt in die Iris eines Schwarzweiß-Porträts. Im Schwarz der Pupille schwärmen Streaming-Themen, verdichten sich zu einem Stern, der kollabiert und als Supernova explodiert."></canvas>
+
+<style>
+.greeting {
+  position: fixed; inset: 0; margin: 0; padding: 16px;
+  display: grid; place-content: center; justify-items: center; gap: 1vmin;
+  font-family: var(--display); font-weight: 400; text-align: center;
+  color: var(--title); pointer-events: none;
+}
+.js .greeting:not(.ready) { visibility: hidden; }
+.greeting .line { display: block; --p: 1; font-style: italic; font-size: clamp(1.6rem, 6.4vmin, 4.8rem); letter-spacing: .015em; }
+.greeting .year {
+  display: block; --p: 1; font-size: clamp(5rem, 28vmin, 17.5rem); line-height: .86; letter-spacing: -.01em;
+  text-shadow: 0 0 .22em color-mix(in srgb, var(--ember) 38%, transparent);
+}
+.greeting .ch {
+  display: inline-block; white-space: pre;
+  --q: clamp(0, calc(var(--p) * var(--m) - var(--i)), 1);
+  opacity: var(--q);
+  transform: translateY(calc((1 - var(--q)) * .35em));
+  filter: blur(calc((1 - var(--q)) * 8px));
+}
+.greeting .year .ch { transform: scale(calc(1 + (1 - var(--q)) * .28)); }
+</style>
+<h1 class="greeting" id="greeting" aria-label="Happy New Year 2027">
+  <span class="line" data-split aria-hidden="true">Happy New Year</span>
+  <span class="year" data-split aria-hidden="true">2027</span>
+</h1>
+
+<style>
+.replay {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+  font: 600 .85rem/1 var(--swarm); letter-spacing: .1em; text-transform: uppercase;
+  color: var(--thought); background: transparent; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--thought) 38%, transparent); border-radius: 999px;
+  padding: .8em 1.3em; opacity: 0; visibility: hidden; transition: opacity .6s, visibility .6s;
+}
+.replay.on { opacity: .7; visibility: visible; }
+.replay.on:hover { opacity: 1; }
+.replay:focus-visible { opacity: 1; outline: 2px solid var(--ember); outline-offset: 3px; }
+</style>
+<button class="replay" id="replay" type="button">Nochmal abspielen</button>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Content: the thoughts ---------- */
+const THEMES = [
+  ['Multi-CDN & Content Delivery', [
+    'Weiterentwicklung der ARD-Multi-CDN-Plattform', 'CDN-unabhängige Videoauslieferung',
+    'Integration von Akamai, AWS CloudFront und Gcore', 'CDN-Traffic-Steering und Loadbalancing',
+    'CDN-Konfigurationsmanagement', 'Geoblocking und geografische Zugriffsbeschränkungen',
+    'Path-basiertes Routing und Catch-all-Regeln', 'CDN-Purging und Cache-Invalidierung',
+    'CDN-Migration und Onboarding weiterer Rundfunkanstalten', 'Technische Anforderungen an neue CDN-Verträge']],
+  ['VoD-Origin & Packaging', [
+    'Architektur und Aufbau eines zentralen ARD-VoD-Origins', 'Cloudbasierte Origin-Infrastruktur',
+    'S3-kompatibler Object Storage', 'Mandantenfähige Origin-Architektur',
+    'Unified Streaming Origin und On-the-fly-Packaging', 'HLS- und MPEG-DASH-Paketierung',
+    'Progressive-MP4-Auslieferung', 'Origin-Failover und Hochverfügbarkeit', 'Storage-Sharding',
+    'Automatisierte Publikation und Depublikation', 'Integration von Distribution MAM und Origin']],
+  ['Streaming-Security & Content Protection', [
+    'Token Authentication für Streaming-Inhalte', 'Multi-CDN-kompatible Token-Verfahren',
+    'Common Access Token (CAT)', 'Geoblocking und Content-Targeting', 'Zugriffsschutz für VoD-Inhalte',
+    'C2PA und Content Credentials', 'C2PA-Signing und Conformance-Tests',
+    'European Sovereign Cloud für Content-Authenticity-Dienste']],
+  ['Streaming-Qualität & Monitoring', [
+    'CMCD (Common Media Client Data)', 'CMCD v1/v2 und Player-Telemetrie', 'QoE-Monitoring',
+    'HLS.js-Buffering und Micro-Stallings', 'Adaptive Bitrate Streaming', 'CDN-übergreifende Qualitätsanalysen',
+    'AVIQ und Player-Performance-Analyse', 'Streaming Delivery Intelligence Platform (SDIP)',
+    'Grafana-Dashboards und Streaming-Metriken']],
+  ['Live-Streaming & Encoding', [
+    'Harmonisierung der ARD-Live-Streaming-Architektur', 'AWS Elemental Encoder',
+    'Evaluation alternativer Encoder-Technologien', 'Trennung von Encoding und Packaging',
+    'Zentrales Encoding-Management', 'Live-Origin-Architektur', '1080p-Signalzuführung',
+    'SDI-Kontribution und IP-Signaltransport', 'Untertitelzuführung und Teletext', 'Multi-Codec-Streaming',
+    'UHD, HDR und moderne Videocodecs']],
+  ['Streaming-Technologien & Innovation', [
+    'Advanced Video Codecs (HEVC und weitere)', 'Dynamic Progressive MP4', 'HTTP/3 und QUIC',
+    'Low-Latency-Streaming', 'Media over QUIC', 'NextGen Audio', 'Multi-Audio-Tracks',
+    'Native Untertitelintegration', 'Streaming-Prototypen und technische Machbarkeitsanalysen']],
+  ['Infrastruktur, Automatisierung & Betrieb', [
+    'Cloudnative Streaming-Architekturen', 'GitLab-basierte Deployment-Prozesse',
+    'Automatisierung von CDN-Konfigurationen', 'Technische Rollout-Koordination',
+    'Firewall- und Netzwerkabhängigkeiten', 'Origin- und CDN-Betriebskonzepte',
+    'Fehleranalyse und technische Eskalationen', 'Standardisierung der ARD-Streaming-Infrastruktur']],
+  ['Architektur & technische Konzeption', [
+    'ARD-Streaming-Zielarchitektur', 'Zentralisierung und Harmonisierung der Streaming-Infrastruktur',
+    'Architekturberatung für ARD-Module 4, 10 und 18', 'Technische Bewertung von CDN-Anbietern',
+    'Origin- und Packaging-Konzepte', 'Bewertung technischer Produktanforderungen',
+    'Integration von Streaming-Systemen und AV-Katalog', 'Konzeption von Migrationsstrategien']],
+];
+
+/* ---------- Timeline (seconds). Everything on screen is a pure function of t. ---------- */
+const T = {
+  fadeIn: 0.8,              // portrait rises out of black
+  zoom: [0.4, 5.2],         // camera run into the pupil
+  swarm: 5.0,               // first thoughts appear
+  swarmSpan: 2.8,           // until the last one has appeared
+  compress: [10.4, 13.7],   // swarm spirals inward and feeds the star
+  collapse: [13.6, 14.7],   // star shrinks to a point
+  boom: 14.95,              // supernova
+  whiteHold: 15.9,          // screen stays white until here
+  fadeEnd: 17.3,            // white has drained back to black
+  line: [17.0, 18.5],       // "Happy New Year"
+  year: [17.7, 19.2],       // "2027"
+  end: 20,
+  idle: 50,                 // stop redrawing the twinkle after this
+};
+
+/* Where the sharp eye sits in portrait.jpg, as fractions of the image width/height. */
+const EYE = { x: 0.6493, y: 0.3738, pupil: 0.0058 };
+
+/* ---------- Helpers ---------- */
+const TAU = Math.PI * 2;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const clamp01 = x => clamp(x, 0, 1);
+const lerp = (a, b, k) => a + (b - a) * k;
+const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+const easeOut = k => 1 - Math.pow(1 - k, 3);
+function prng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const rootStyle = getComputedStyle(document.documentElement);
+const tok = name => rootStyle.getPropertyValue(name).trim();
+const rgb = hex => { const n = parseInt(hex.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const COLOR = { thought: tok('--thought'), theme: tok('--theme'), halo: rgb(tok('--halo')), ember: rgb(tok('--ember')) };
+const FONT = { swarm: tok('--swarm') };
+
+/* ---------- Stage ---------- */
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1, MIN = 0, DIAG = 0;
+
+const portrait = new Image();
+portrait.src = 'portrait.jpg';
+
+/* ---------- The swarm: one entry per heading and per line ---------- */
+const rand = prng(2027);
+const items = [];
+for (const [head, lines] of THEMES) {
+  items.push({ text: head, head: true });
+  for (const line of lines) items.push({ text: line, head: false });
+}
+for (const it of items) {
+  it.depth = it.head ? 1 : 0.58 + 0.42 * rand();                 // size and brightness
+  it.r = Math.sqrt(0.03 + (it.head ? 0.6 : 0.97) * rand());      // orbit radius, even over the area
+  it.th = rand() * TAU;                                          // start angle
+  it.w = (0.06 + 0.15 * rand()) * (rand() < 0.82 ? 1 : -1);      // orbit speed, a few run against the flow
+  it.wob = [rand() * TAU, rand() * TAU, 0.3 + 0.5 * rand(), 0.25 + 0.5 * rand()];
+  it.tw = [rand() * TAU, 0.8 + 1.6 * rand()];                    // flicker
+  it.delay = rand() * 0.55;                                      // when it starts to fall
+  it.spin = 1.0 + 0.9 * rand();                                  // how tightly it spirals in
+}
+{ // random order of appearance
+  const order = items.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  order.forEach((idx, k) => { items[idx].t0 = T.swarm + k * (T.swarmSpan / items.length); });
+}
+
+/* Sprite sheet: every text is drawn once into one canvas and stamped from there each frame. */
+let atlas = null, atlasScale = 1;
+function buildAtlas() {
+  const base = clamp(MIN * 0.024, 13, 23);     // CSS px of a line at depth 1
+  const headSize = Math.min(base * 1.55, W / 20);
+  const pad = 4, maxW = 2048;
+  const probe = document.createElement('canvas').getContext('2d');
+  const fontOf = (it, s) => `${it.head ? 800 : 600} ${(it.head ? headSize : base) * s}px ${FONT.swarm}`;
+  let widest = 0;
+  for (const it of items) { probe.font = fontOf(it, 1); it.cssW = probe.measureText(it.text).width + pad * 2; widest = Math.max(widest, it.cssW); }
+  const s = Math.min(DPR, (maxW - 2) / widest);
+  let x = 0, y = 0, rowH = 0;
+  for (const it of items) {
+    const w = Math.ceil(it.cssW * s), h = Math.ceil(((it.head ? headSize : base) * 1.5 + pad * 2) * s);
+    if (x + w > maxW) { x = 0; y += rowH; rowH = 0; }
+    it.sx = x; it.sy = y; it.sw = w; it.sh = h;
+    x += w; rowH = Math.max(rowH, h);
+  }
+  const sheet = document.createElement('canvas');
+  sheet.width = maxW; sheet.height = y + rowH;
+  const a = sheet.getContext('2d');
+  a.textBaseline = 'middle';
+  for (const it of items) {
+    a.font = fontOf(it, s);
+    a.fillStyle = it.head ? COLOR.theme : COLOR.thought;
+    a.fillText(it.text, it.sx + pad * s, it.sy + it.sh / 2);
+  }
+  atlas = sheet; atlasScale = s;
+}
+
+/* Soft dot sprites for the ejecta, one per tint. */
+function dotSprite(c) {
+  const d = document.createElement('canvas'); d.width = d.height = 64;
+  const g = d.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.2, rgba(c, 0.9)); gr.addColorStop(0.5, rgba(c, 0.22)); gr.addColorStop(1, rgba(c, 0));
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  return d;
+}
+const DOTS = [dotSprite([255, 255, 255]), dotSprite(COLOR.halo), dotSprite(COLOR.ember)];
+const sparks = [];
+{
+  const r = prng(31122026);
+  for (let i = 0; i < 360; i++) {
+    sparks.push({
+      a: r() * TAU, v: 0.1 + 1.05 * Math.pow(r(), 0.8), drift: 0.4 + r(),
+      size: 0.7 + 2.6 * Math.pow(r(), 3), alpha: 0.35 + 0.65 * r(),
+      f: 1 + 3 * r(), ph: r() * TAU, tint: r() < 0.5 ? 0 : (r() < 0.45 ? 1 : 2),
+    });
+  }
+}
+
+/* ---------- Scene 1: the portrait and the run into the pupil ---------- */
+function drawPortrait(t) {
+  if (!portrait.complete || !portrait.naturalWidth) return;
+  const iw = portrait.naturalWidth, ih = portrait.naturalHeight;
+  const ex = EYE.x * iw, ey = EYE.y * ih, pr = EYE.pupil * iw;
+  const contain = Math.min(W / iw, H / ih), cover = Math.max(W / iw, H / ih);
+  const s0 = Math.min(cover, contain * 1.15);
+  const fx0 = iw / 2;
+  const fy0 = s0 * ih > H ? clamp(0.43 * ih, H / 2 / s0, ih - H / 2 / s0) : ih / 2;
+
+  const u = clamp01((t - T.zoom[0]) / (T.zoom[1] - T.zoom[0]));
+  const zEnd = 1.45 * (DIAG / 2) / (pr * s0);            // pupil is larger than the screen here
+  const z = Math.exp(Math.log(zEnd) * Math.pow(u, 2.3)); // exponential zoom reads as steady acceleration
+  const pan = smooth(0, 0.55, u);
+  const s = s0 * z;
+  const fx = ex - (ex - fx0) * (1 - pan) / z, fy = ey - (ey - fy0) * (1 - pan) / z;
+
+  const x0 = Math.max(0, fx - W / 2 / s), y0 = Math.max(0, fy - H / 2 / s);
+  const x1 = Math.min(iw, fx + W / 2 / s), y1 = Math.min(ih, fy + H / 2 / s);
+  if (x1 > x0 && y1 > y0) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.globalAlpha = smooth(0, T.fadeIn, t);
+    ctx.drawImage(portrait, x0, y0, x1 - x0, y1 - y0, W / 2 + (x0 - fx) * s, H / 2 + (y0 - fy) * s, (x1 - x0) * s, (y1 - y0) * s);
+    ctx.globalAlpha = 1;
+  }
+
+  if (z < 8) { // feather the photo's edges into the black
+    const L = W / 2 - fx * s, Tp = H / 2 - fy * s, R = L + iw * s, B = Tp + ih * s, fw = 0.09 * iw * s;
+    const band = (xa, ya, xb, yb, rx, ry, rw, rh) => {
+      const g = ctx.createLinearGradient(xa, ya, xb, yb);
+      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(rx, ry, rw, rh);
+    };
+    band(L, 0, L + fw, 0, L - 2, Tp - 2, fw + 2, B - Tp + 4);
+    band(R, 0, R - fw, 0, R - fw, Tp - 2, fw + 2, B - Tp + 4);
+    band(0, Tp, 0, Tp + fw, L - 2, Tp - 2, R - L + 4, fw + 2);
+    band(0, B, 0, B - fw, L - 2, B - fw, R - L + 4, fw + 2);
+  }
+
+  const a = smooth(5, 30, z); // a true-black pupil takes over from the blurry photographed one
+  if (a > 0) {
+    const px = W / 2 + (ex - fx) * s, py = H / 2 + (ey - fy) * s, R = pr * s * 1.12;
+    const g = ctx.createRadialGradient(px, py, R * 0.72, px, py, R * 1.1);
+    g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, R * 1.1, 0, TAU); ctx.fill();
+  }
+}
+
+/* ---------- Scene 2: the swarm, and its fall into the centre ---------- */
+function drawThoughts(t) {
+  if (!atlas) return 0;
+  const cx = W / 2, cy = H / 2, half = MIN * 0.5;
+  let mass = 0;
+  ctx.globalCompositeOperation = 'lighter'; // overlapping lines add up, so the heap glows hotter as it packs
+  for (const it of items) {
+    const age = t - it.t0;
+    if (age <= 0) continue;
+    const d0 = T.compress[0] + it.delay;
+    const uc = clamp01((t - d0) / (T.compress[1] - d0));
+    const c = 1 - Math.pow(uc, 2.1);                       // 1 = free orbit, 0 = swallowed
+    mass += 1 - smooth(0, 0.14, c);
+    if (c <= 0.001) continue;
+
+    const swirl = Math.sign(it.w) * it.spin * -Math.log(Math.max(c, 0.012));
+    const th = it.th + it.w * (t - T.swarm) + swirl;
+    const out = 0.1 + 0.9 * easeOut(clamp01(age / 1.5));   // each thought drifts out from the pupil
+    const k = it.r * c * out;
+    const x = cx + Math.cos(th) * k * lerp(half, W * 0.47, c) + Math.sin(t * it.wob[2] + it.wob[0]) * W * 0.03 * c;
+    const y = cy + Math.sin(th) * k * lerp(half, H * 0.45, c) + Math.cos(t * it.wob[3] + it.wob[1]) * H * 0.03 * c;
+
+    const appear = smooth(0, 0.7, age);
+    const scale = it.depth * (0.2 + 0.8 * Math.pow(c, 0.6)) * (0.86 + 0.14 * appear) / atlasScale;
+    const flicker = 0.78 + 0.22 * Math.sin(t * it.tw[1] + it.tw[0]);
+    const base = it.head ? 1 : 0.46 + 0.54 * (it.depth - 0.58) / 0.42;
+    ctx.globalAlpha = clamp01(appear * base * flicker * (1 + 0.7 * (1 - c)) * smooth(0, 0.08, c));
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.translate(x, y); ctx.rotate(swirl); ctx.scale(scale, scale);
+    ctx.drawImage(atlas, it.sx, it.sy, it.sw, it.sh, -it.sw / 2, -it.sh / 2, it.sw, it.sh);
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  return mass / items.length;
+}
+
+function glow(x, y, r, stops) {
+  if (r <= 0) return;
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  for (const [at, col] of stops) g.addColorStop(at, col);
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+}
+
+function drawStar(t, mass) {
+  if (mass <= 0) return;
+  const cx = W / 2, cy = H / 2, rMax = MIN * 0.07;
+  const k = clamp01((t - T.collapse[0]) / (T.collapse[1] - T.collapse[0])), kk = k * k * k;
+  const flick = 1 + 0.05 * Math.sin(t * 37) + 0.03 * Math.sin(t * 91);
+  const R = (rMax * Math.pow(mass, 0.55) * (1 - kk) + 1.2 * kk) * flick;
+  const heat = Math.min(1, mass * 1.3);
+  ctx.globalCompositeOperation = 'lighter';
+  glow(cx, cy, R * 13 * (1 - 0.75 * kk), [[0, rgba(COLOR.halo, 0.16 * heat)], [1, rgba(COLOR.halo, 0)]]);
+  glow(cx, cy, R * (5.5 - 3 * kk) + 2, [[0, rgba(COLOR.halo, 0.75 * heat)], [0.35, rgba(COLOR.halo, 0.3 * heat)], [1, rgba(COLOR.halo, 0)]]);
+  glow(cx, cy, R * 1.5 + 0.6, [[0, 'rgba(255,255,255,1)'], [0.6, 'rgba(255,255,255,1)'], [1, 'rgba(255,255,255,0)']]);
+  if (k > 0 && k < 1) { // a thin ring racing inward makes the collapse readable
+    ctx.strokeStyle = rgba(COLOR.halo, 0.55 * Math.sin(Math.PI * k));
+    ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, rMax * 4.2 * (1 - k * k) + R, 0, TAU); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- Scene 3: supernova, white-out, afterglow ---------- */
+function drawNova(t) {
+  const cx = W / 2, cy = H / 2, tau = t - T.boom;
+
+  ctx.globalCompositeOperation = 'lighter';
+  const settle = 1 - Math.exp(-0.75 * tau);
+  for (const p of sparks) {
+    const dist = MIN * (p.v * settle + p.drift * 0.004 * tau);
+    const x = cx + Math.cos(p.a) * dist, y = cy + Math.sin(p.a) * dist;
+    if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+    const size = p.size * (1 + 1.6 * Math.exp(-tau * 1.1)) * 2.2;
+    ctx.globalAlpha = p.alpha * (0.62 + 0.38 * Math.sin(tau * p.f + p.ph)) * (0.5 + 0.5 * Math.exp(-tau * 0.35));
+    ctx.drawImage(DOTS[p.tint], x - size, y - size, size * 2, size * 2);
+  }
+  ctx.globalAlpha = 1;
+
+  const ringR = MIN * 0.78 * (1 - Math.exp(-0.5 * tau)), ringA = Math.exp(-tau * 0.55) * smooth(4.6, 2.6, tau);
+  if (ringA > 0.003) {
+    ctx.strokeStyle = rgba(COLOR.halo, 0.2 * ringA); ctx.lineWidth = MIN * 0.022; ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = rgba([255, 255, 255], 0.6 * ringA); ctx.lineWidth = 1.3; ctx.beginPath(); ctx.arc(cx, cy, ringR, 0, TAU); ctx.stroke();
+  }
+  glow(cx, cy, MIN * 0.42, [[0, rgba(COLOR.ember, 0.3 * Math.exp(-tau * 0.42))], [1, rgba(COLOR.ember, 0)]]);
+  ctx.globalCompositeOperation = 'source-over';
+
+  if (t < T.whiteHold) {
+    const r = DIAG * 0.8 * Math.pow(clamp01(tau / 0.33), 1.6) + 2;
+    glow(cx, cy, r, [[0, 'rgba(255,255,255,1)'], [0.6, 'rgba(255,255,255,1)'], [0.82, rgba(COLOR.halo, 0.55)], [1, rgba(COLOR.halo, 0)]]);
+    ctx.fillStyle = `rgba(255,255,255,${smooth(0.14, 0.33, tau)})`; ctx.fillRect(0, 0, W, H);
+  } else if (t < T.fadeEnd) { // the white drains from the edges first and lingers at the core
+    const f = (t - T.whiteHold) / (T.fadeEnd - T.whiteHold);
+    ctx.fillStyle = `rgba(255,255,255,${Math.pow(1 - f, 2.6)})`; ctx.fillRect(0, 0, W, H);
+    glow(cx, cy, DIAG * (0.8 - 0.5 * f), [[0, `rgba(255,255,255,${Math.pow(1 - f, 1.1)})`], [0.45, rgba(COLOR.halo, 0.3 * Math.pow(1 - f, 1.8))], [1, rgba(COLOR.halo, 0)]]);
+  }
+}
+
+/* ---------- Scene 4: the greeting. CSS does the reveal, script only feeds it progress. ---------- */
+const greeting = document.getElementById('greeting');
+const lineEl = greeting.querySelector('.line'), yearEl = greeting.querySelector('.year');
+for (const el of [lineEl, yearEl]) {
+  const text = el.textContent, step = el === yearEl ? 0.45 : 0.22;
+  el.textContent = '';
+  [...text].forEach((ch, i) => {
+    const s = document.createElement('span');
+    s.className = 'ch'; s.textContent = ch; s.style.setProperty('--i', (i * step).toFixed(3));
+    el.append(s);
+  });
+  el.style.setProperty('--m', ((text.length - 1) * step + 1).toFixed(3));
+}
+greeting.classList.add('ready');
+function setGreeting(t) {
+  lineEl.style.setProperty('--p', clamp01((t - T.line[0]) / (T.line[1] - T.line[0])).toFixed(4));
+  yearEl.style.setProperty('--p', clamp01((t - T.year[0]) / (T.year[1] - T.year[0])).toFixed(4));
+}
+
+/* ---------- Frame ---------- */
+function render(t) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  if (t < T.zoom[1] + 0.1) drawPortrait(t);
+  if (t >= T.swarm && t < T.boom) drawStar(t, drawThoughts(t));
+  if (t >= T.boom) drawNova(t);
+  setGreeting(t);
+}
+
+/* ---------- Clock ---------- */
+const replay = document.getElementById('replay');
+let clock = 0, last = null, raf = 0, running = false;
+function tick(now) {
+  if (last !== null) clock += Math.min(0.1, (now - last) / 1000); // a hidden tab or a hiccup never skips the film ahead
+  last = now;
+  render(clock);
+  if (clock >= T.end) replay.classList.add('on');
+  if (clock < T.idle) raf = requestAnimationFrame(tick); else running = false;
+}
+function play() {
+  cancelAnimationFrame(raf);
+  clock = 0; last = null; running = true;
+  replay.textContent = 'Nochmal abspielen';
+  replay.classList.remove('on');
+  raf = requestAnimationFrame(tick);
+}
+function still(t) { // one frame, no motion
+  cancelAnimationFrame(raf); running = false; clock = t; render(t);
+}
+replay.addEventListener('click', play);
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight; MIN = Math.min(W, H); DIAG = Math.hypot(W, H);
+  canvas.width = Math.round(W * DPR); canvas.height = Math.round(H * DPR);
+  buildAtlas();
+  if (!running) render(clock);
+}
+let resizeTimer = 0;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120); });
+
+/* Start once the photo and the typefaces are in (or after a short wait, with fallbacks). */
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const fontsIn = document.fonts ? Promise.all([document.fonts.load('600 16px "Barlow Semi Condensed"'), document.fonts.load('800 32px "Barlow Semi Condensed"'), document.fonts.load('italic 400 32px "Instrument Serif"')]).catch(() => {}) : Promise.resolve();
+const photoIn = new Promise(r => { if (portrait.complete) r(); else { portrait.onload = portrait.onerror = r; } });
+Promise.all([Promise.race([fontsIn, wait(1800)]), Promise.race([photoIn, wait(6000)])]).then(() => {
+  resize();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { // show the closing card; motion only on request
+    still(T.end);
+    replay.textContent = 'Animation abspielen';
+    replay.classList.add('on');
+  } else play();
+  if (document.fonts) fontsIn.then(() => buildAtlas());
+});
+
+window.film = { T, seek: still, play }; // for scrubbing from the console: film.seek(12.5)
+})();
+</script>
+</body>
+</html>
