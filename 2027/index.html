@@ -40,10 +40,11 @@ html, body { height: 100%; margin: 0; background: var(--void); color: var(--titl
   font-family: var(--display); font-weight: 400; text-align: center;
   color: var(--title); pointer-events: none;
 }
-.js .greeting:not(.ready) { visibility: hidden; }
-.greeting .line { display: block; --p: 1; font-style: italic; font-size: clamp(1.6rem, 6.4vmin, 4.8rem); letter-spacing: .015em; }
+.greeting { --p: 1; }
+.js .greeting { --p: 0; }   /* with script, the timeline reveals it; nothing shows while the page loads */
+.greeting .line { display: block; font-style: italic; font-size: clamp(1.6rem, 6.4vmin, 4.8rem); letter-spacing: .015em; }
 .greeting .year {
-  display: block; --p: 1; font-size: clamp(5rem, 28vmin, 17.5rem); line-height: .86; letter-spacing: -.01em;
+  display: block; font-size: clamp(5rem, 28vmin, 17.5rem); line-height: .86; letter-spacing: -.01em;
   text-shadow: 0 0 .22em color-mix(in srgb, var(--ember) 38%, transparent);
 }
 .greeting .ch {
@@ -126,12 +127,13 @@ const THEMES = [
 
 /* ---------- Timeline (seconds). Everything on screen is a pure function of t. ---------- */
 const T = {
-  fadeIn: 0.8,              // portrait rises out of black
+  fadeIn: 0.6,              // portrait rises out of black
   zoom: [0.4, 5.2],         // camera run into the pupil
-  swarm: 5.0,               // first thoughts appear
-  swarmSpan: 2.8,           // until the last one has appeared
-  compress: [10.4, 13.7],   // swarm spirals inward and feeds the star
-  collapse: [13.6, 14.7],   // star shrinks to a point
+  swarm: 3.4,               // first thoughts glimmer inside the pupil
+  swarmSpan: 2.0,           // until the last one has started to glow
+  brighten: 2.4,            // how long each thought takes to reach full brightness
+  compress: [10.4, 13.7],   // the centre starts to turn and winds the swarm into a vortex that feeds the star
+  collapse: [13.6, 14.7],   // star and vortex shrink to a point
   boom: 14.95,              // supernova
   whiteHold: 15.9,          // screen stays white until here
   fadeEnd: 17.3,            // white has drained back to black
@@ -150,7 +152,7 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const clamp01 = x => clamp(x, 0, 1);
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (a, b, x) => { const k = clamp01((x - a) / (b - a)); return k * k * (3 - 2 * k); };
-const easeOut = k => 1 - Math.pow(1 - k, 3);
+const wrap = a => a - TAU * Math.round(a / TAU);
 function prng(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 const rootStyle = getComputedStyle(document.documentElement);
@@ -182,8 +184,7 @@ for (const it of items) {
   it.w = (0.06 + 0.15 * rand()) * (rand() < 0.82 ? 1 : -1);      // orbit speed, a few run against the flow
   it.wob = [rand() * TAU, rand() * TAU, 0.3 + 0.5 * rand(), 0.25 + 0.5 * rand()];
   it.tw = [rand() * TAU, 0.8 + 1.6 * rand()];                    // flicker
-  it.delay = rand() * 0.55;                                      // when it starts to fall
-  it.spin = 1.0 + 0.9 * rand();                                  // how tightly it spirals in
+  it.gain = it.head ? 1 : 0.46 + 0.54 * (it.depth - 0.58) / 0.42;
 }
 { // random order of appearance
   const order = items.map((_, i) => i);
@@ -191,7 +192,8 @@ for (const it of items) {
   order.forEach((idx, k) => { items[idx].t0 = T.swarm + k * (T.swarmSpan / items.length); });
 }
 
-/* Sprite sheet: every text is drawn once into one canvas and stamped from there each frame. */
+/* Sprite sheet: every text is drawn once into one canvas and stamped from there each frame.
+   Each entry also keeps the x position of every letter boundary, so the vortex can drag a text along letter by letter. */
 let atlas = null, atlasScale = 1;
 function buildAtlas() {
   const base = clamp(MIN * 0.024, 13, 23);     // CSS px of a line at depth 1
@@ -208,17 +210,27 @@ function buildAtlas() {
     if (x + w > maxW) { x = 0; y += rowH; rowH = 0; }
     it.sx = x; it.sy = y; it.sw = w; it.sh = h;
     x += w; rowH = Math.max(rowH, h);
+    probe.font = fontOf(it, s);
+    const chars = [...it.text], cut = [0];
+    let pre = '';
+    for (let j = 0; j < chars.length - 1; j++) { pre += chars[j]; cut.push(Math.min(w, Math.round(pad * s + probe.measureText(pre).width))); }
+    cut.push(w); it.cut = cut;
   }
-  const sheet = document.createElement('canvas');
-  sheet.width = maxW; sheet.height = y + rowH;
-  const a = sheet.getContext('2d');
-  a.textBaseline = 'middle';
+  const sheet = document.createElement('canvas'); sheet.width = maxW; sheet.height = y + rowH;
+  const a = sheet.getContext('2d'); a.textBaseline = 'middle';
   for (const it of items) {
     a.font = fontOf(it, s);
     a.fillStyle = it.head ? COLOR.theme : COLOR.thought;
     a.fillText(it.text, it.sx + pad * s, it.sy + it.sh / 2);
   }
   atlas = sheet; atlasScale = s;
+}
+
+/* Light streaks that circle into the centre while it turns. */
+const streams = [];
+{
+  const r = prng(359087);
+  for (let i = 0; i < 260; i++) streams.push({ a: r() * TAU, seed: r(), speed: 0.22 + 0.4 * r(), lane: 0.45 + 0.55 * r(), w: 0.6 + 1.1 * r(), alpha: 0.25 + 0.6 * r(), hot: r() < 0.35 });
 }
 
 /* Soft dot sprites for the ejecta, one per tint. */
@@ -243,22 +255,25 @@ const sparks = [];
 }
 
 /* ---------- Scene 1: the portrait and the run into the pupil ---------- */
-function drawPortrait(t) {
-  if (!portrait.complete || !portrait.naturalWidth) return;
+function camera(t) { // where the photo and its pupil sit on screen at time t
+  if (!portrait.complete || !portrait.naturalWidth) return null;
   const iw = portrait.naturalWidth, ih = portrait.naturalHeight;
   const ex = EYE.x * iw, ey = EYE.y * ih, pr = EYE.pupil * iw;
   const contain = Math.min(W / iw, H / ih), cover = Math.max(W / iw, H / ih);
   const s0 = Math.min(cover, contain * 1.15);
   const fx0 = iw / 2;
   const fy0 = s0 * ih > H ? clamp(0.43 * ih, H / 2 / s0, ih - H / 2 / s0) : ih / 2;
-
   const u = clamp01((t - T.zoom[0]) / (T.zoom[1] - T.zoom[0]));
   const zEnd = 1.45 * (DIAG / 2) / (pr * s0);            // pupil is larger than the screen here
   const z = Math.exp(Math.log(zEnd) * Math.pow(u, 2.3)); // exponential zoom reads as steady acceleration
   const pan = smooth(0, 0.55, u);
   const s = s0 * z;
   const fx = ex - (ex - fx0) * (1 - pan) / z, fy = ey - (ey - fy0) * (1 - pan) / z;
+  return { iw, ih, s, fx, fy, z, zEnd, px: W / 2 + (ex - fx) * s, py: H / 2 + (ey - fy) * s, pupil: pr * s * 1.12, black: smooth(5, 30, z) };
+}
 
+function drawPortrait(t, cam) {
+  const { iw, ih, s, fx, fy } = cam;
   const x0 = Math.max(0, fx - W / 2 / s), y0 = Math.max(0, fy - H / 2 / s);
   const x1 = Math.min(iw, fx + W / 2 / s), y1 = Math.min(ih, fy + H / 2 / s);
   if (x1 > x0 && y1 > y0) {
@@ -268,7 +283,7 @@ function drawPortrait(t) {
     ctx.globalAlpha = 1;
   }
 
-  if (z < 8) { // feather the photo's edges into the black
+  if (cam.z < 8) { // feather the photo's edges into the black
     const L = W / 2 - fx * s, Tp = H / 2 - fy * s, R = L + iw * s, B = Tp + ih * s, fw = 0.09 * iw * s;
     const band = (xa, ya, xb, yb, rx, ry, rw, rh) => {
       const g = ctx.createLinearGradient(xa, ya, xb, yb);
@@ -281,49 +296,112 @@ function drawPortrait(t) {
     band(0, B, 0, B - fw, L - 2, B - fw, R - L + 4, fw + 2);
   }
 
-  const a = smooth(5, 30, z); // a true-black pupil takes over from the blurry photographed one
-  if (a > 0) {
-    const px = W / 2 + (ex - fx) * s, py = H / 2 + (ey - fy) * s, R = pr * s * 1.12;
-    const g = ctx.createRadialGradient(px, py, R * 0.72, px, py, R * 1.1);
-    g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, R * 1.1, 0, TAU); ctx.fill();
+  if (cam.black > 0) { // a true-black pupil takes over from the blurry photographed one
+    const R = cam.pupil;
+    const g = ctx.createRadialGradient(cam.px, cam.py, R * 0.72, cam.px, cam.py, R * 1.1);
+    g.addColorStop(0, `rgba(0,0,0,${cam.black})`); g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cam.px, cam.py, R * 1.1, 0, TAU); ctx.fill();
   }
 }
 
 /* ---------- Scene 2: the swarm, and its fall into the centre ---------- */
-function drawThoughts(t) {
+/* The vortex. The centre turns and drags the space around it: a point of the calm cloud (qx, qy from the centre) is
+   wound around the centre, the more the closer it sits, and pulled inward. Inner points go first, so the twist
+   starts in the middle and spreads outward. u runs 0..1 over the compress phase. */
+const dragged = { x: 0, y: 0, c: 1 };
+function vortex(qx, qy, u) {
+  const r = Math.hypot(qx, qy), rn = r / (DIAG * 0.46);
+  const arrive = 0.5 + 0.5 * Math.min(1, Math.pow(rn, 0.8));           // when this point reaches the star
+  const c = 1 - Math.pow(Math.min(1, u / arrive), 2.2);                // 1 = untouched, 0 = swallowed
+  const ang = Math.atan2(qy, qx)
+    + 5 * Math.pow(u, 1.5) * Math.exp(-rn / (0.12 + 0.5 * u))          // drag of the turning centre
+    + 1.3 * -Math.log(Math.max(c, 0.01));                              // spin-up while falling
+  dragged.x = Math.cos(ang) * r * c; dragged.y = Math.sin(ang) * r * c; dragged.c = c;
+  return dragged;
+}
+
+/* Draws the cloud around (ax, ay) at size g (1 = full screen); dim scales its brightness. Returns how much of it the star has swallowed. */
+const SX = new Float64Array(80), SY = new Float64Array(80), SC = new Float64Array(80);
+function drawThoughts(t, ax, ay, g, dim) {
   if (!atlas) return 0;
-  const cx = W / 2, cy = H / 2, half = MIN * 0.5;
+  const u = clamp01((t - T.compress[0]) / (T.compress[1] - T.compress[0]));
   let mass = 0;
-  ctx.globalCompositeOperation = 'lighter'; // overlapping lines add up, so the heap glows hotter as it packs
+  ctx.globalCompositeOperation = 'lighter'; // overlapping lines add up, so the vortex glows hotter as it packs
   for (const it of items) {
     const age = t - it.t0;
     if (age <= 0) continue;
-    const d0 = T.compress[0] + it.delay;
-    const uc = clamp01((t - d0) / (T.compress[1] - d0));
-    const c = 1 - Math.pow(uc, 2.1);                       // 1 = free orbit, 0 = swallowed
-    mass += 1 - smooth(0, 0.14, c);
-    if (c <= 0.001) continue;
+    const th = it.th + it.w * (t - T.swarm);
+    const qx = Math.cos(th) * it.r * W * 0.47 + Math.sin(t * it.wob[2] + it.wob[0]) * W * 0.03;
+    const qy = Math.sin(th) * it.r * H * 0.45 + Math.cos(t * it.wob[3] + it.wob[1]) * H * 0.03;
+    const rest = it.depth / atlasScale;   // CSS px per sheet px in the calm cloud
+    const light = dim * smooth(0, T.brighten, age) * it.gain * (0.78 + 0.22 * Math.sin(t * it.tw[1] + it.tw[0]));
 
-    const swirl = Math.sign(it.w) * it.spin * -Math.log(Math.max(c, 0.012));
-    const th = it.th + it.w * (t - T.swarm) + swirl;
-    const out = 0.1 + 0.9 * easeOut(clamp01(age / 1.5));   // each thought drifts out from the pupil
-    const k = it.r * c * out;
-    const x = cx + Math.cos(th) * k * lerp(half, W * 0.47, c) + Math.sin(t * it.wob[2] + it.wob[0]) * W * 0.03 * c;
-    const y = cy + Math.sin(th) * k * lerp(half, H * 0.45, c) + Math.cos(t * it.wob[3] + it.wob[1]) * H * 0.03 * c;
+    if (u <= 0) { // calm cloud: the text is straight and level
+      const k = g * rest * DPR;
+      ctx.globalAlpha = clamp01(light);
+      ctx.setTransform(k, 0, 0, k, (ax + g * qx) * DPR, (ay + g * qy) * DPR);
+      ctx.drawImage(atlas, it.sx, it.sy, it.sw, it.sh, -it.sw / 2, -it.sh / 2, it.sw, it.sh);
+      continue;
+    }
 
-    const appear = smooth(0, 0.7, age);
-    const scale = it.depth * (0.2 + 0.8 * Math.pow(c, 0.6)) * (0.86 + 0.14 * appear) / atlasScale;
-    const flicker = 0.78 + 0.22 * Math.sin(t * it.tw[1] + it.tw[0]);
-    const base = it.head ? 1 : 0.46 + 0.54 * (it.depth - 0.58) / 0.42;
-    ctx.globalAlpha = clamp01(appear * base * flicker * (1 + 0.7 * (1 - c)) * smooth(0, 0.08, c));
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    ctx.translate(x, y); ctx.rotate(swirl); ctx.scale(scale, scale);
-    ctx.drawImage(atlas, it.sx, it.sy, it.sw, it.sh, -it.sw / 2, -it.sh / 2, it.sw, it.sh);
+    // Sample the dragged baseline at five points to see how much the vortex has deformed this text.
+    const b = it.cut, nG = b.length - 1, halfW = it.sw / 2 * rest;
+    let turn = 0, lo = Infinity, hi = 0, prev = 0, alive = false;
+    for (let k = 0; k < 5; k++) {
+      const p = vortex(qx - halfW + k * halfW / 2, qy, u);
+      SX[k] = p.x; SY[k] = p.y; SC[k] = p.c;
+      if (p.c > 0.002) alive = true;
+      if (k > 0) {
+        const dx = SX[k] - SX[k - 1], dy = SY[k] - SY[k - 1], len = Math.hypot(dx, dy), dir = Math.atan2(dy, dx);
+        lo = Math.min(lo, len); hi = Math.max(hi, len);
+        if (k > 1) turn += Math.abs(wrap(dir - prev));
+        prev = dir;
+      }
+    }
+    mass += 1 - smooth(0, 0.14, SC[2]);
+    if (!alive) continue;
+
+    // Straight where the vortex has not reached it yet, in letter-sized pieces where it is being wound up.
+    const n = Math.round(clamp(Math.ceil(turn / 0.09 + (hi / Math.max(lo, 1e-3) - 1) * 3), 1, Math.min(nG, 79)));
+    for (let m = 0; m <= n; m++) {
+      const p = vortex(qx + (b[Math.round(m * nG / n)] - it.sw / 2) * rest, qy, u);
+      SX[m] = p.x; SY[m] = p.y; SC[m] = p.c;
+    }
+    for (let m = 0; m < n; m++) {
+      const u0 = b[Math.round(m * nG / n)], u1 = b[Math.round((m + 1) * nG / n)];
+      const dx = SX[m + 1] - SX[m], dy = SY[m + 1] - SY[m], len = Math.hypot(dx, dy), c = (SC[m] + SC[m + 1]) / 2;
+      if (u1 <= u0 || len < 1e-3 || c <= 0.002) continue;
+      const along = len / (u1 - u0) * DPR, across = rest * (0.2 + 0.8 * Math.pow(c, 0.6)) * DPR, cs = dx / len, sn = dy / len;
+      ctx.globalAlpha = clamp01(light * (1 + 0.7 * (1 - c)) * smooth(0, 0.08, c));
+      ctx.setTransform(cs * along, sn * along, -sn * across, cs * across, (ax + (SX[m] + SX[m + 1]) / 2) * DPR, (ay + (SY[m] + SY[m + 1]) / 2) * DPR);
+      ctx.drawImage(atlas, it.sx + u0, it.sy, u1 - u0, it.sh, (u0 - u1) / 2, -it.sh / 2, u1 - u0, it.sh);
+    }
   }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
   return mass / items.length;
+}
+
+/* The turning centre made visible: streaks of light circle inward, faster the closer they get. */
+function drawVortex(t) {
+  const u = clamp01((t - T.compress[0]) / (T.compress[1] - T.compress[0]));
+  const k = clamp01((t - T.collapse[0]) / (T.collapse[1] - T.collapse[0])), kk = k * k * k;
+  const env = smooth(0, 0.3, u) * (1 - kk);
+  if (env <= 0.002) return;
+  const cx = W / 2, cy = H / 2, reach = MIN * (0.16 + 0.46 * u) * (1 - 0.92 * kk);
+  const turned = 4.5 * u * u + 7 * k * k, since = t - T.compress[0];
+  ctx.globalCompositeOperation = 'lighter';
+  for (const s of streams) {
+    const p = (s.seed + s.speed * since) % 1;
+    const r = reach * s.lane * Math.pow(1 - p, 1.5) + 1.5;
+    const ang = s.a + turned + 2.2 * -Math.log(1 - p + 0.03);
+    const tail = Math.min(2.6, (0.1 + 0.8 * p) * (1 + 1.6 * u + 2 * k));
+    const al = env * s.alpha * smooth(0, 0.18, p) * smooth(1, 0.9, p);
+    ctx.strokeStyle = s.hot ? `rgba(255,255,255,${al})` : rgba(COLOR.halo, al);
+    ctx.lineWidth = s.w;
+    ctx.beginPath(); ctx.arc(cx, cy, r, ang - tail, ang); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
 }
 
 function glow(x, y, r, stops) {
@@ -334,6 +412,7 @@ function glow(x, y, r, stops) {
 }
 
 function drawStar(t, mass) {
+  mass = Math.max(mass, 0.12 * smooth(T.compress[0], T.compress[0] + 0.9, t)); // the star is lit as soon as the centre starts to turn
   if (mass <= 0) return;
   const cx = W / 2, cy = H / 2, rMax = MIN * 0.07;
   const k = clamp01((t - T.collapse[0]) / (T.collapse[1] - T.collapse[0])), kk = k * k * k;
@@ -399,7 +478,6 @@ for (const el of [lineEl, yearEl]) {
   });
   el.style.setProperty('--m', ((text.length - 1) * step + 1).toFixed(3));
 }
-greeting.classList.add('ready');
 function setGreeting(t) {
   lineEl.style.setProperty('--p', clamp01((t - T.line[0]) / (T.line[1] - T.line[0])).toFixed(4));
   yearEl.style.setProperty('--p', clamp01((t - T.year[0]) / (T.year[1] - T.year[0])).toFixed(4));
@@ -410,8 +488,27 @@ function render(t) {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  if (t < T.zoom[1] + 0.1) drawPortrait(t);
-  if (t >= T.swarm && t < T.boom) drawStar(t, drawThoughts(t));
+
+  const zooming = t < T.zoom[1];
+  const cam = zooming ? camera(t) : null;
+  if (cam) drawPortrait(t, cam);
+
+  if (t >= T.swarm && t < T.boom) {
+    let mass = 0;
+    if (!zooming) mass = drawThoughts(t, W / 2, H / 2, 1, 1);
+    else if (cam && cam.black > 0) { // the cloud already lives inside the pupil and is seen through it like a porthole
+      const r = cam.pupil * 0.8;
+      ctx.save();
+      ctx.beginPath(); ctx.arc(cam.px, cam.py, r, 0, TAU); ctx.clip();
+      drawThoughts(t, cam.px, cam.py, Math.pow(cam.z / cam.zEnd, 0.6), cam.black);
+      const g = ctx.createRadialGradient(cam.px, cam.py, r * 0.6, cam.px, cam.py, r);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+      ctx.fillStyle = g; ctx.fillRect(cam.px - r, cam.py - r, r * 2, r * 2);
+      ctx.restore();
+    }
+    if (!zooming) drawVortex(t);
+    drawStar(t, mass);
+  }
   if (t >= T.boom) drawNova(t);
   setGreeting(t);
 }
@@ -448,19 +545,22 @@ function resize() {
 let resizeTimer = 0;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(resize, 120); });
 
-/* Start once the photo and the typefaces are in (or after a short wait, with fallbacks). */
+/* Start as soon as the photo is in, so the portrait is the first thing on screen. The typefaces are only
+   needed a few seconds later; the sprite sheets are redrawn once they arrive. */
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const fontsIn = document.fonts ? Promise.all([document.fonts.load('600 16px "Barlow Semi Condensed"'), document.fonts.load('800 32px "Barlow Semi Condensed"'), document.fonts.load('italic 400 32px "Instrument Serif"')]).catch(() => {}) : Promise.resolve();
 const photoIn = new Promise(r => { if (portrait.complete) r(); else { portrait.onload = portrait.onerror = r; } });
-Promise.all([Promise.race([fontsIn, wait(1800)]), Promise.race([photoIn, wait(6000)])]).then(() => {
+Promise.race([photoIn, wait(6000)]).then(() => {
   resize();
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { // show the closing card; motion only on request
-    still(T.end);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { // show the portrait; motion only on request
+    still(1);
     replay.textContent = 'Animation abspielen';
     replay.classList.add('on');
   } else play();
-  if (document.fonts) fontsIn.then(() => buildAtlas());
 });
+if (document.fonts) {
+  Promise.all([document.fonts.load('600 16px "Barlow Semi Condensed"'), document.fonts.load('800 32px "Barlow Semi Condensed"'), document.fonts.load('italic 400 32px "Instrument Serif"')])
+    .then(() => { if (W) { buildAtlas(); if (!running) render(clock); } }).catch(() => {});
+}
 
 window.film = { T, seek: still, play }; // for scrubbing from the console: film.seek(12.5)
 })();
